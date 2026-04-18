@@ -25,3 +25,15 @@ timeoutMs = 20000
 MEGA_TENANT_ID = "e5843f20-2d5a-11ee-83a0-99decf75fbd6"
 MEGA_BASE_URL = "https://rest.megaerp.online"
 MEGA_USERNAME = "API.MEGA.AIRSLAID"
+
+[[ports]]
+localPort = 8080
+externalPort = 8080
+
+[[ports]]
+localPort = 8081
+externalPort = 8081
+
+[[ports]]
+localPort = 23868
+externalPort = 80
