@@ -5,6 +5,17 @@ const TENANT_ID = process.env.MEGA_TENANT_ID ?? "";
 const USERNAME = process.env.MEGA_USERNAME ?? "";
 const PASSWORD = process.env.MEGA_PASSWORD ?? "";
 
+const ALL_STATUSES = [
+  "aberto",
+  "aprovado",
+  "bloqueado",
+  "cancelado",
+  "encerrado",
+  "faturado",
+  "faturadoParcial",
+  "vencido",
+];
+
 interface TokenCache {
   accessToken: string;
   expiresAt: number;
@@ -19,13 +30,13 @@ async function authenticate(): Promise<string> {
 
   logger.info("Authenticating with Mega ERP API");
 
-  const response = await fetch(`${BASE_URL}/api/seguranca/v1/autenticar`, {
+  const response = await fetch(`${BASE_URL}/api/auth/signin`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      TenantId: TENANT_ID,
     },
     body: JSON.stringify({
-      tenantId: TENANT_ID,
       userName: USERNAME,
       password: PASSWORD,
     }),
@@ -34,28 +45,29 @@ async function authenticate(): Promise<string> {
   if (!response.ok) {
     const text = await response.text().catch(() => "");
     throw new Error(
-      `Authentication failed: ${response.status} ${response.statusText} - ${text}`
+      `Falha na autenticação Mega ERP: ${response.status} ${response.statusText} - ${text}`
     );
   }
 
   const data = (await response.json()) as {
     accessToken?: string;
-    token?: string;
-    expiresIn?: number;
+    expirationToken?: string;
   };
 
-  const token = data.accessToken ?? data.token;
+  const token = data.accessToken;
   if (!token) {
-    throw new Error("No access token in authentication response");
+    throw new Error("Token de acesso não encontrado na resposta de autenticação");
   }
 
-  const expiresIn = data.expiresIn ?? 7200;
-  tokenCache = {
-    accessToken: token,
-    expiresAt: Date.now() + (expiresIn - 60) * 1000,
-  };
+  let expiresAt: number;
+  if (data.expirationToken) {
+    expiresAt = new Date(data.expirationToken).getTime() - 60_000;
+  } else {
+    expiresAt = Date.now() + 7_140_000;
+  }
 
-  logger.info("Successfully authenticated with Mega ERP");
+  tokenCache = { accessToken: token, expiresAt };
+  logger.info("Autenticado com sucesso no Mega ERP");
   return token;
 }
 
@@ -63,7 +75,20 @@ function buildHeaders(token: string): Record<string, string> {
   return {
     Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",
+    TenantId: TENANT_ID,
   };
+}
+
+function toOleDate(dateStr: string | null | undefined): number {
+  if (!dateStr) {
+    return (new Date("2000-01-01").getTime() - new Date("1899-12-30T00:00:00.000Z").getTime()) / 86_400_000;
+  }
+  return (new Date(dateStr).getTime() - new Date("1899-12-30T00:00:00.000Z").getTime()) / 86_400_000;
+}
+
+function oleDateToIso(oleDate: number): string {
+  const ms = oleDate * 86_400_000 + new Date("1899-12-30T00:00:00.000Z").getTime();
+  return new Date(ms).toISOString();
 }
 
 export interface MegaPedido {
@@ -104,94 +129,94 @@ export interface ListPedidosParams {
 }
 
 function normalizePedido(item: Record<string, unknown>): MegaPedido {
-  const numero = String(
-    item.numeroPedido ??
-      item.numero ??
-      item.numPedido ??
-      item.numped ??
-      item.id ??
-      ""
-  );
+  const organizacao = item.organizacao as Record<string, unknown> | null | undefined;
+  const serie = (item.serie as string | null) ?? "";
+  const codigo = item.codigo as number | string | null | undefined;
+  const numeroPedido = codigo != null
+    ? `${organizacao?.codigo ?? ""}/${serie}/${codigo}`
+    : String(item.sequencia ?? item.id ?? "");
+
+  const cliente = item.cliente as Record<string, unknown> | null | undefined;
+  const nomeCliente = (
+    cliente?.nome ??
+    cliente?.nomeFantasia ??
+    cliente?.razaoSocial ??
+    item.nomeCliente ??
+    null
+  ) as string | null;
+  const codigoCliente = (
+    cliente?.codigo ??
+    item.codigoCliente ??
+    null
+  ) as string | null;
+
+  const dataEmissaoRaw = item.dataEmissao as string | number | null | undefined;
+  const dataEntregaRaw = item.dataEntrega as string | number | null | undefined;
+  const dataPedido = dataEmissaoRaw != null
+    ? typeof dataEmissaoRaw === "number"
+      ? oleDateToIso(dataEmissaoRaw)
+      : String(dataEmissaoRaw)
+    : null;
+  const dataEntrega = dataEntregaRaw != null
+    ? typeof dataEntregaRaw === "number"
+      ? oleDateToIso(dataEntregaRaw)
+      : String(dataEntregaRaw)
+    : null;
+
+  const status = (item.situacao ?? item.status ?? null) as string | null;
+  const valorTotal = (item.total ?? item.valorTotal ?? null) as number | null;
+
+  const itensRaw = Array.isArray(item.itensWeb)
+    ? item.itensWeb
+    : Array.isArray(item.itens)
+    ? item.itens
+    : [];
+
   return {
-    numeroPedido: numero,
-    codigoCliente: (item.codigoCliente ??
-      item.codCliente ??
-      item.clienteCodigo ??
-      item.codcli ??
-      null) as string | null,
-    nomeCliente: (item.nomeCliente ??
-      item.nomCliente ??
-      item.cliente ??
-      item.nomeFantasia ??
-      item.nomcli ??
-      null) as string | null,
-    dataPedido: (item.dataPedido ??
-      item.datEmissao ??
-      item.dataEmissao ??
-      item.data ??
-      item.datped ??
-      null) as string | null,
-    dataEntrega: (item.dataEntrega ??
-      item.datEntrega ??
-      item.previsaoEntrega ??
-      item.datent ??
-      null) as string | null,
-    status: (item.status ??
-      item.situacao ??
-      item.statusPedido ??
-      item.sitped ??
-      null) as string | null,
-    valorTotal: (item.valorTotal ??
-      item.valTotal ??
-      item.total ??
-      item.valtot ??
-      null) as number | null,
-    observacao: (item.observacao ??
-      item.obs ??
-      item.complemento ??
-      null) as string | null,
-    itens: Array.isArray(item.itens)
-      ? (item.itens as Record<string, unknown>[]).map(normalizeItem)
-      : Array.isArray(item.items)
-      ? (item.items as Record<string, unknown>[]).map(normalizeItem)
-      : [],
+    numeroPedido,
+    codigoCliente,
+    nomeCliente,
+    dataPedido,
+    dataEntrega,
+    status,
+    valorTotal,
+    observacao: null,
+    itens: (itensRaw as Record<string, unknown>[]).map(normalizeItem),
   };
 }
 
 function normalizeItem(item: Record<string, unknown>): MegaItemPedido {
+  const produto = item.produto as Record<string, unknown> | null | undefined;
   return {
-    sequencia: (item.sequencia ??
-      item.seq ??
-      item.ordem ??
-      item.seqitem ??
-      null) as number | null,
-    codigoProduto: (item.codigoProduto ??
-      item.codProduto ??
-      item.produto ??
-      item.codpro ??
-      null) as string | null,
-    descricao: (item.descricao ??
-      item.desc ??
-      item.nomProduto ??
-      item.nome ??
-      item.despro ??
-      null) as string | null,
-    quantidade: (item.quantidade ??
-      item.qtd ??
-      item.qtdPedida ??
-      item.qtdped ??
-      null) as number | null,
-    valorUnitario: (item.valorUnitario ??
-      item.valUnitario ??
-      item.precoUnitario ??
-      item.preuni ??
-      null) as number | null,
-    valorTotal: (item.valorTotal ??
-      item.valTotal ??
-      item.total ??
-      item.valtot ??
-      null) as number | null,
+    sequencia: (item.sequencia ?? null) as number | null,
+    codigoProduto: (produto?.codigo ?? item.codigoProduto ?? null) as string | null,
+    descricao: (produto?.descricao ?? item.descricao ?? null) as string | null,
+    quantidade: (item.quantidade ?? item.qtd ?? null) as number | null,
+    valorUnitario: (item.valorUnitario ?? item.precoUnitario ?? null) as number | null,
+    valorTotal: (item.valorTotal ?? item.total ?? null) as number | null,
   };
+}
+
+async function fetchPedidosByStatus(
+  token: string,
+  status: string,
+  startOle: number,
+  endOle: number
+): Promise<MegaPedido[]> {
+  const url = `${BASE_URL}/api/pedidovenda/PedidoVenda/status/${encodeURIComponent(status)}/${startOle}/${endOle}`;
+  logger.info({ status, startOle, endOle }, "Fetching pedidos by status from Mega ERP");
+
+  const response = await fetch(url, { headers: buildHeaders(token) });
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    logger.warn({ status, statusCode: response.status, text }, "Error fetching pedidos by status");
+    return [];
+  }
+
+  const raw = (await response.json()) as unknown;
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => normalizePedido(item as Record<string, unknown>));
 }
 
 export async function listPedidos(
@@ -199,69 +224,50 @@ export async function listPedidos(
 ): Promise<MegaListResponse> {
   const token = await authenticate();
 
-  const qs = new URLSearchParams();
-  if (params.page != null) qs.set("page", String(params.page));
-  if (params.pageSize != null) qs.set("pageSize", String(params.pageSize));
-  if (params.dataInicio) qs.set("dataInicio", params.dataInicio);
-  if (params.dataFim) qs.set("dataFim", params.dataFim);
-  if (params.status) qs.set("status", params.status);
-  if (params.search) qs.set("search", params.search);
+  const defaultStart = "2000-01-01";
+  const defaultEnd = new Date().toISOString().split("T")[0];
 
-  const url = `${BASE_URL}/api/vendas/v1/pedidos?${qs.toString()}`;
+  const startOle = toOleDate(params.dataInicio ?? defaultStart);
+  const endOle = toOleDate(params.dataFim ?? defaultEnd);
 
-  logger.info({ path: "/api/vendas/v1/pedidos" }, "Fetching pedidos from Mega ERP");
+  const statusesToFetch = params.status
+    ? [params.status]
+    : ALL_STATUSES;
 
-  const response = await fetch(url, {
-    headers: buildHeaders(token),
+  const results = await Promise.all(
+    statusesToFetch.map((s) => fetchPedidosByStatus(token, s, startOle, endOle))
+  );
+
+  let allPedidos = results.flat();
+
+  if (params.search) {
+    const q = params.search.toLowerCase();
+    allPedidos = allPedidos.filter(
+      (p) =>
+        p.numeroPedido.toLowerCase().includes(q) ||
+        (p.nomeCliente ?? "").toLowerCase().includes(q) ||
+        (p.codigoCliente ?? "").toLowerCase().includes(q)
+    );
+  }
+
+  allPedidos.sort((a, b) => {
+    const da = a.dataPedido ? new Date(a.dataPedido).getTime() : 0;
+    const db = b.dataPedido ? new Date(b.dataPedido).getTime() : 0;
+    return db - da;
   });
 
-  if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    throw new Error(
-      `Mega ERP API error: ${response.status} ${response.statusText} - ${text}`
-    );
-  }
+  const total = allPedidos.length;
+  const page = params.page ?? 1;
+  const pageSize = params.pageSize ?? 20;
+  const start = (page - 1) * pageSize;
+  const paginated = allPedidos.slice(start, start + pageSize);
 
-  const raw = (await response.json()) as unknown;
-
-  if (Array.isArray(raw)) {
-    const data = raw.map((item) =>
-      normalizePedido(item as Record<string, unknown>)
-    );
-    return {
-      data,
-      totalRegistros: data.length,
-      pagina: params.page ?? 1,
-      itensPorPagina: params.pageSize ?? 20,
-    };
-  }
-
-  if (raw && typeof raw === "object") {
-    const obj = raw as Record<string, unknown>;
-    const dataArr = Array.isArray(obj.data)
-      ? obj.data
-      : Array.isArray(obj.items)
-      ? obj.items
-      : Array.isArray(obj.pedidos)
-      ? obj.pedidos
-      : [];
-
-    const data = (dataArr as Record<string, unknown>[]).map(normalizePedido);
-    return {
-      data,
-      totalRegistros: (obj.totalRegistros ??
-        obj.total ??
-        obj.count ??
-        data.length) as number,
-      pagina: (obj.pagina ?? obj.page ?? params.page ?? 1) as number,
-      itensPorPagina: (obj.itensPorPagina ??
-        obj.pageSize ??
-        params.pageSize ??
-        20) as number,
-    };
-  }
-
-  return { data: [], totalRegistros: 0, pagina: 1, itensPorPagina: 20 };
+  return {
+    data: paginated,
+    totalRegistros: total,
+    pagina: page,
+    itensPorPagina: pageSize,
+  };
 }
 
 export async function getPedido(
@@ -269,26 +275,41 @@ export async function getPedido(
 ): Promise<MegaPedido | null> {
   const token = await authenticate();
 
-  const url = `${BASE_URL}/api/vendas/v1/pedidos/${encodeURIComponent(numeroPedido)}`;
+  const sequencia = parseInt(numeroPedido, 10);
+  if (!isNaN(sequencia)) {
+    const url = `${BASE_URL}/api/pedidovenda/PedidoVendaWeb/${sequencia}`;
+    logger.info({ sequencia }, "Fetching single pedido by sequencia");
 
-  logger.info({ numeroPedido }, "Fetching single pedido from Mega ERP");
+    const response = await fetch(url, { headers: buildHeaders(token) });
 
-  const response = await fetch(url, {
-    headers: buildHeaders(token),
-  });
+    if (response.status === 404) return null;
 
-  if (response.status === 404) {
-    return null;
+    if (response.ok) {
+      const raw = (await response.json()) as unknown;
+      if (!raw || typeof raw !== "object") return null;
+      return normalizePedido(raw as Record<string, unknown>);
+    }
   }
 
-  if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    throw new Error(
-      `Mega ERP API error: ${response.status} ${response.statusText} - ${text}`
-    );
+  const parts = numeroPedido.split("/");
+  if (parts.length === 3) {
+    const [org, serie, cod] = parts;
+    const url = `${BASE_URL}/api/pedidovenda/PedidoVenda/${encodeURIComponent(org)}/${encodeURIComponent(serie)}/${encodeURIComponent(cod)}`;
+    logger.info({ org, serie, cod }, "Fetching single pedido by org/serie/codigo");
+
+    const response = await fetch(url, { headers: buildHeaders(token) });
+
+    if (response.status === 404) return null;
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      throw new Error(`Mega ERP API error: ${response.status} - ${text}`);
+    }
+
+    const raw = (await response.json()) as unknown;
+    if (!raw || typeof raw !== "object") return null;
+    return normalizePedido(raw as Record<string, unknown>);
   }
 
-  const raw = (await response.json()) as unknown;
-  if (!raw || typeof raw !== "object") return null;
-  return normalizePedido(raw as Record<string, unknown>);
+  return null;
 }
