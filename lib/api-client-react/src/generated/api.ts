@@ -13,7 +13,14 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { HealthStatus } from "./api.schemas";
+import type {
+  ErrorResponse,
+  HealthStatus,
+  ListPedidosParams,
+  Pedido,
+  PedidosListResponse,
+  PedidosResumo,
+} from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
 import type { ErrorType } from "../custom-fetch";
@@ -92,6 +99,262 @@ export function useHealthCheck<
   request?: SecondParameter<typeof customFetch>;
 }): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getHealthCheckQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * Busca pedidos do ERP Mega com suporte a paginação e filtros
+ * @summary Listar pedidos de venda
+ */
+export const getListPedidosUrl = (params?: ListPedidosParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/pedidos?${stringifiedParams}`
+    : `/api/pedidos`;
+};
+
+export const listPedidos = async (
+  params?: ListPedidosParams,
+  options?: RequestInit,
+): Promise<PedidosListResponse> => {
+  return customFetch<PedidosListResponse>(getListPedidosUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListPedidosQueryKey = (params?: ListPedidosParams) => {
+  return [`/api/pedidos`, ...(params ? [params] : [])] as const;
+};
+
+export const getListPedidosQueryOptions = <
+  TData = Awaited<ReturnType<typeof listPedidos>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  params?: ListPedidosParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listPedidos>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListPedidosQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listPedidos>>> = ({
+    signal,
+  }) => listPedidos(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listPedidos>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListPedidosQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listPedidos>>
+>;
+export type ListPedidosQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Listar pedidos de venda
+ */
+
+export function useListPedidos<
+  TData = Awaited<ReturnType<typeof listPedidos>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  params?: ListPedidosParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listPedidos>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListPedidosQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Buscar pedido por número
+ */
+export const getGetPedidoUrl = (numeroPedido: string) => {
+  return `/api/pedidos/${numeroPedido}`;
+};
+
+export const getPedido = async (
+  numeroPedido: string,
+  options?: RequestInit,
+): Promise<Pedido> => {
+  return customFetch<Pedido>(getGetPedidoUrl(numeroPedido), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetPedidoQueryKey = (numeroPedido: string) => {
+  return [`/api/pedidos/${numeroPedido}`] as const;
+};
+
+export const getGetPedidoQueryOptions = <
+  TData = Awaited<ReturnType<typeof getPedido>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  numeroPedido: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getPedido>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetPedidoQueryKey(numeroPedido);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getPedido>>> = ({
+    signal,
+  }) => getPedido(numeroPedido, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!numeroPedido,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getPedido>>, TError, TData> & {
+    queryKey: QueryKey;
+  };
+};
+
+export type GetPedidoQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getPedido>>
+>;
+export type GetPedidoQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Buscar pedido por número
+ */
+
+export function useGetPedido<
+  TData = Awaited<ReturnType<typeof getPedido>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  numeroPedido: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getPedido>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetPedidoQueryOptions(numeroPedido, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * Totais por status, valor total e quantidade
+ * @summary Resumo estatístico dos pedidos
+ */
+export const getGetPedidosResumoUrl = () => {
+  return `/api/pedidos/stats/resumo`;
+};
+
+export const getPedidosResumo = async (
+  options?: RequestInit,
+): Promise<PedidosResumo> => {
+  return customFetch<PedidosResumo>(getGetPedidosResumoUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetPedidosResumoQueryKey = () => {
+  return [`/api/pedidos/stats/resumo`] as const;
+};
+
+export const getGetPedidosResumoQueryOptions = <
+  TData = Awaited<ReturnType<typeof getPedidosResumo>>,
+  TError = ErrorType<ErrorResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getPedidosResumo>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetPedidosResumoQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getPedidosResumo>>
+  > = ({ signal }) => getPedidosResumo({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getPedidosResumo>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetPedidosResumoQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getPedidosResumo>>
+>;
+export type GetPedidosResumoQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Resumo estatístico dos pedidos
+ */
+
+export function useGetPedidosResumo<
+  TData = Awaited<ReturnType<typeof getPedidosResumo>>,
+  TError = ErrorType<ErrorResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getPedidosResumo>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetPedidosResumoQueryOptions(options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

@@ -8,3 +8,81 @@
 export interface HealthStatus {
   status: string;
 }
+
+export interface ErrorResponse {
+  error: string;
+}
+
+export interface ItemPedido {
+  /** @nullable */
+  sequencia?: number | null;
+  /** @nullable */
+  codigoProduto?: string | null;
+  /** @nullable */
+  descricao?: string | null;
+  /** @nullable */
+  quantidade?: number | null;
+  /** @nullable */
+  valorUnitario?: number | null;
+  /** @nullable */
+  valorTotal?: number | null;
+}
+
+export interface Pedido {
+  numeroPedido: string;
+  /** @nullable */
+  codigoCliente?: string | null;
+  /** @nullable */
+  nomeCliente?: string | null;
+  /** @nullable */
+  dataPedido?: string | null;
+  /** @nullable */
+  dataEntrega?: string | null;
+  /** @nullable */
+  status?: string | null;
+  /** @nullable */
+  valorTotal?: number | null;
+  /** @nullable */
+  observacao?: string | null;
+  itens?: ItemPedido[];
+}
+
+export interface PedidosListResponse {
+  data: Pedido[];
+  totalRegistros: number;
+  pagina: number;
+  itensPorPagina: number;
+}
+
+export interface StatusCount {
+  status: string;
+  quantidade: number;
+  valorTotal: number;
+}
+
+export interface PedidosResumo {
+  totalPedidos: number;
+  valorTotalGeral: number;
+  porStatus: StatusCount[];
+}
+
+export type ListPedidosParams = {
+  page?: number;
+  pageSize?: number;
+  /**
+   * @nullable
+   */
+  dataInicio?: string | null;
+  /**
+   * @nullable
+   */
+  dataFim?: string | null;
+  /**
+   * @nullable
+   */
+  status?: string | null;
+  /**
+   * @nullable
+   */
+  search?: string | null;
+};

@@ -14,3 +14,95 @@ import * as zod from "zod";
 export const HealthCheckResponse = zod.object({
   status: zod.string(),
 });
+
+/**
+ * Busca pedidos do ERP Mega com suporte a paginação e filtros
+ * @summary Listar pedidos de venda
+ */
+export const listPedidosQueryPageDefault = 1;
+export const listPedidosQueryPageSizeDefault = 20;
+
+export const ListPedidosQueryParams = zod.object({
+  page: zod.coerce.number().default(listPedidosQueryPageDefault),
+  pageSize: zod.coerce.number().default(listPedidosQueryPageSizeDefault),
+  dataInicio: zod.coerce.string().nullish(),
+  dataFim: zod.coerce.string().nullish(),
+  status: zod.coerce.string().nullish(),
+  search: zod.coerce.string().nullish(),
+});
+
+export const ListPedidosResponse = zod.object({
+  data: zod.array(
+    zod.object({
+      numeroPedido: zod.string(),
+      codigoCliente: zod.string().nullish(),
+      nomeCliente: zod.string().nullish(),
+      dataPedido: zod.string().nullish(),
+      dataEntrega: zod.string().nullish(),
+      status: zod.string().nullish(),
+      valorTotal: zod.number().nullish(),
+      observacao: zod.string().nullish(),
+      itens: zod
+        .array(
+          zod.object({
+            sequencia: zod.number().nullish(),
+            codigoProduto: zod.string().nullish(),
+            descricao: zod.string().nullish(),
+            quantidade: zod.number().nullish(),
+            valorUnitario: zod.number().nullish(),
+            valorTotal: zod.number().nullish(),
+          }),
+        )
+        .optional(),
+    }),
+  ),
+  totalRegistros: zod.number(),
+  pagina: zod.number(),
+  itensPorPagina: zod.number(),
+});
+
+/**
+ * @summary Buscar pedido por número
+ */
+export const GetPedidoParams = zod.object({
+  numeroPedido: zod.coerce.string(),
+});
+
+export const GetPedidoResponse = zod.object({
+  numeroPedido: zod.string(),
+  codigoCliente: zod.string().nullish(),
+  nomeCliente: zod.string().nullish(),
+  dataPedido: zod.string().nullish(),
+  dataEntrega: zod.string().nullish(),
+  status: zod.string().nullish(),
+  valorTotal: zod.number().nullish(),
+  observacao: zod.string().nullish(),
+  itens: zod
+    .array(
+      zod.object({
+        sequencia: zod.number().nullish(),
+        codigoProduto: zod.string().nullish(),
+        descricao: zod.string().nullish(),
+        quantidade: zod.number().nullish(),
+        valorUnitario: zod.number().nullish(),
+        valorTotal: zod.number().nullish(),
+      }),
+    )
+    .optional(),
+});
+
+/**
+ * Totais por status, valor total e quantidade
+ * @summary Resumo estatístico dos pedidos
+ */
+export const GetPedidosResumoResponse = zod.object({
+  totalPedidos: zod.number(),
+  valorTotalGeral: zod.number(),
+  porStatus: zod.array(
+    zod.object({
+      status: zod.string(),
+      quantidade: zod.number(),
+      valorTotal: zod.number(),
+    }),
+  ),
+});

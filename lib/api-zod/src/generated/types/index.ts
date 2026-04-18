@@ -6,4 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./errorResponse";
 export * from "./healthStatus";
+export * from "./itemPedido";
+export * from "./listPedidosParams";
+export * from "./pedido";
+export * from "./pedidosListResponse";
+export * from "./pedidosResumo";
+export * from "./statusCount";
